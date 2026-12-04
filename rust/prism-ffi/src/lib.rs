@@ -148,6 +148,21 @@ pub struct PrismCoreHandle {
 
 impl PrismCoreHandle {
     pub fn new(data_dir: String, default_download_dir: String) -> Result<Self, PrismFfiError> {
+        // Engine logs go to logcat: without a logger the Rust side is
+        // completely silent on-device, so a stalled download leaves no trace
+        // anywhere. `init_once` is idempotent across handle recreations.
+        // `LogTracer` forwards upstream prism-core `tracing` events (e.g.
+        // `start_items` failures) into the same `log` stream.
+        #[cfg(target_os = "android")]
+        {
+            android_logger::init_once(
+                android_logger::Config::default()
+                    .with_max_level(log::LevelFilter::Info)
+                    .with_tag("prism-ffi"),
+            );
+            let _ = tracing_log::LogTracer::init();
+        }
+
         let runtime = Arc::new(
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
@@ -175,6 +190,7 @@ impl PrismCoreHandle {
             .map_err(|e| PrismFfiError::StorageError {
                 detail: format!("{e:#}"),
             })?;
+        log::info!("prism engine started");
 
         let bootstrap = core.bootstrap();
         let shared = Arc::new(Shared {
@@ -317,6 +333,21 @@ impl PrismCoreHandle {
             }
         }
 
+        // A queue only admits items while it is running — and nothing in the
+        // app ever starts one. A fresh "main" queue is created stopped
+        // (`running = false`), so `StartMode::Queue` on it leaves the new
+        // item at `Status::Idle` forever: `add_items` only marks it `Queued`
+        // when the queue is running, and the 1 s admit tick only starts
+        // `Queued` items. Start the queue here; that also flips any
+        // previously stuck `Idle`/`Paused` items in it to `Queued`, so they
+        // start too.
+        if let Some(q) = &queue {
+            if !core.queues().iter().any(|x| &x.id == q && x.running) {
+                log::info!("starting queue {q} for new download");
+                core.start_queue(q);
+            }
+        }
+
         let mode = match &queue {
             Some(q) => StartMode::Queue(q.clone()),
             None => {
@@ -420,6 +451,14 @@ impl PrismCoreHandle {
                 return Err(PrismFfiError::InvalidInput {
                     detail: format!("unknown queue: {q}"),
                 });
+            }
+        }
+        // Same queue trap as `add_download`: a stopped queue never admits
+        // items, so start it before filing the torrent under it.
+        if let Some(q) = &queue {
+            if !core.queues().iter().any(|x| &x.id == q && x.running) {
+                log::info!("starting queue {q} for new torrent");
+                core.start_queue(q);
             }
         }
         let mode = match &queue {
