@@ -19,6 +19,8 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/FortoGraphy/prism-download-manager.git upstream
           ls -la upstream
+          - name: Apply Android patches to upstream
+        run: git -C upstream apply "$GITHUB_WORKSPACE/patches/prism-core-android-platform.patch"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
