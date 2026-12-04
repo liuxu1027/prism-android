@@ -37,5 +37,9 @@ serde_json = "1"
 anyhow = "1"
 thiserror = "2"
 
+# `vendored`: librqbit needs OpenSSL (via crypto-hash) and Android
+# cross-compiles have no system OpenSSL, so build it from source.
+openssl = { version = "0.10", features = ["vendored"] }
+
 [build-dependencies]
 uniffi = { version = "0.28", features = ["build"] }
