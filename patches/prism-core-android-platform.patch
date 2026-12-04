@@ -1,0 +1,28 @@
+--- a/crates/prism-core/src/platform.rs
++++ b/crates/prism-core/src/platform.rs
+@@ -291,6 +291,25 @@
+     }
+ }
+ 
++#[cfg(target_os = "android")]
++mod imp {
++    use super::*;
++
++    pub fn power(_action: PowerAction) -> PResult<()> {
++        // No shutdown/sleep control from an Android app.
++        Err(PlatformError::Unsupported)
++    }
++
++    pub fn set_keep_awake(_on: bool) {
++        // Android apps keep the CPU awake with a wake lock (the
++        // foreground service already holds one); nothing to do here.
++    }
++
++    pub fn schedule_wake(_unix_secs: i64) -> PResult<()> {
++        Err(PlatformError::Unsupported)
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     #[test]
