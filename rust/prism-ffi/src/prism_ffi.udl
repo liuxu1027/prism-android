@@ -3,9 +3,9 @@ namespace prism_ffi {
 
 [Error]
 interface PrismFfiError {
-  InvalidInput(string message);
-  EngineFailure(string message);
-  StorageError(string message);
+  InvalidInput(string detail);
+  EngineFailure(string detail);
+  StorageError(string detail);
 };
 
 dictionary FfiSegment {
