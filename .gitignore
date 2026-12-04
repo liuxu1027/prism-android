@@ -1,0 +1,16 @@
+# Upstream clone (CI clones it; never commit)
+upstream/
+
+# Rust build outputs
+rust/prism-ffi/target/
+**/target/
+
+# Android build outputs
+android/.gradle/
+android/app/build/
+android/local.properties
+*.iml
+
+# Generated at build time by build-android.sh / CI
+android/app/src/main/jniLibs/
+android/app/src/main/kotlin/uniffi/
