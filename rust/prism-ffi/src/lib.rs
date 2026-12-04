@@ -35,18 +35,18 @@ uniffi::include_scaffolding!("prism_ffi");
 
 #[derive(Debug, thiserror::Error)]
 pub enum PrismFfiError {
-    #[error("Invalid input: {message}")]
-    InvalidInput { message: String },
-    #[error("Engine failure: {message}")]
-    EngineFailure { message: String },
-    #[error("Storage error: {message}")]
-    StorageError { message: String },
+    #[error("Invalid input: {detail}")]
+    InvalidInput { detail: String },
+    #[error("Engine failure: {detail}")]
+    EngineFailure { detail: String },
+    #[error("Storage error: {detail}")]
+    StorageError { detail: String },
 }
 
 impl From<anyhow::Error> for PrismFfiError {
     fn from(e: anyhow::Error) -> Self {
         PrismFfiError::EngineFailure {
-            message: format!("{e:#}"),
+            detail: format!("{e:#}"),
         }
     }
 }
@@ -154,7 +154,7 @@ impl PrismCoreHandle {
                 .worker_threads(4)
                 .build()
                 .map_err(|e| PrismFfiError::EngineFailure {
-                    message: e.to_string(),
+                    detail: e.to_string(),
                 })?,
         );
 
@@ -173,7 +173,7 @@ impl PrismCoreHandle {
                 clipboard: false,
             }))
             .map_err(|e| PrismFfiError::StorageError {
-                message: format!("{e:#}"),
+                detail: format!("{e:#}"),
             })?;
 
         let bootstrap = core.bootstrap();
@@ -228,12 +228,12 @@ impl PrismCoreHandle {
         let trimmed = url.trim().to_string();
         if trimmed.is_empty() {
             return Err(PrismFfiError::InvalidInput {
-                message: "empty url".to_string(),
+                detail: "empty url".to_string(),
             });
         }
         if trimmed.starts_with("magnet:") || is_torrent_url(&trimmed) {
             return Err(PrismFfiError::InvalidInput {
-                message: "magnet links and .torrent files go through add_magnet_or_torrent"
+                detail: "magnet links and .torrent files go through add_magnet_or_torrent"
                     .to_string(),
             });
         }
@@ -254,7 +254,7 @@ impl PrismCoreHandle {
                 if tokio::time::Instant::now() >= deadline {
                     core.cancel_capture(&id);
                     return Err(PrismFfiError::EngineFailure {
-                        message: "probe timed out".to_string(),
+                        detail: "probe timed out".to_string(),
                     });
                 }
                 tokio::time::sleep(PROBE_POLL_INTERVAL).await;
@@ -263,7 +263,7 @@ impl PrismCoreHandle {
                     // The capture went away (cancelled elsewhere): stop waiting.
                     None => {
                         return Err(PrismFfiError::EngineFailure {
-                            message: "probe was cancelled".to_string(),
+                            detail: "probe was cancelled".to_string(),
                         });
                     }
                 }
@@ -272,7 +272,7 @@ impl PrismCoreHandle {
             // the list does not gain an item the user never confirmed.
             core.cancel_capture(&id);
             if let Some(err) = current.probe_error {
-                return Err(PrismFfiError::EngineFailure { message: err });
+                return Err(PrismFfiError::EngineFailure { detail: err });
             }
             Ok(map_probe(&current))
         })
@@ -289,12 +289,12 @@ impl PrismCoreHandle {
         let trimmed = url.trim().to_string();
         if trimmed.is_empty() {
             return Err(PrismFfiError::InvalidInput {
-                message: "empty url".to_string(),
+                detail: "empty url".to_string(),
             });
         }
         if trimmed.starts_with("magnet:") {
             return Err(PrismFfiError::InvalidInput {
-                message: "magnet links go through add_magnet_or_torrent".to_string(),
+                detail: "magnet links go through add_magnet_or_torrent".to_string(),
             });
         }
         let core = self.shared.core.clone();
@@ -312,7 +312,7 @@ impl PrismCoreHandle {
         if let Some(q) = &queue {
             if !core.queues().iter().any(|x| &x.id == q) {
                 return Err(PrismFfiError::InvalidInput {
-                    message: format!("unknown queue: {q}"),
+                    detail: format!("unknown queue: {q}"),
                 });
             }
         }
@@ -349,7 +349,7 @@ impl PrismCoreHandle {
             )?
             .pop()
             .ok_or_else(|| PrismFfiError::EngineFailure {
-                message: "nothing added".to_string(),
+                detail: "nothing added".to_string(),
             })?;
 
         // Connections are not part of `NewItem` (they default to
@@ -377,7 +377,7 @@ impl PrismCoreHandle {
         let trimmed = magnet_or_path.trim().to_string();
         if trimmed.is_empty() {
             return Err(PrismFfiError::InvalidInput {
-                message: "empty magnet link or torrent path".to_string(),
+                detail: "empty magnet link or torrent path".to_string(),
             });
         }
         let core = self.shared.core.clone();
@@ -397,7 +397,7 @@ impl PrismCoreHandle {
             // share sheet is NOT a file path — the Kotlin side must copy it
             // to a real file first; see PrismBridge/MainActivity.)
             let bytes = std::fs::read(&trimmed).map_err(|e| PrismFfiError::InvalidInput {
-                message: format!("cannot read .torrent file {trimmed}: {e}"),
+                detail: format!("cannot read .torrent file {trimmed}: {e}"),
             })?;
             let name = PathBuf::from(&trimmed)
                 .file_stem()
@@ -418,7 +418,7 @@ impl PrismCoreHandle {
         if let Some(q) = &queue {
             if !core.queues().iter().any(|x| &x.id == q) {
                 return Err(PrismFfiError::InvalidInput {
-                    message: format!("unknown queue: {q}"),
+                    detail: format!("unknown queue: {q}"),
                 });
             }
         }
@@ -487,7 +487,7 @@ impl PrismCoreHandle {
             .iter()
             .position(|q| q.id == queue_id)
             .ok_or_else(|| PrismFfiError::InvalidInput {
-                message: format!("unknown queue: {queue_id}"),
+                detail: format!("unknown queue: {queue_id}"),
             })?;
         let mut q = queues.remove(pos);
         // `upsert_queue` clamps to 1..=32 itself.
