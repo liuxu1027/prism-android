@@ -64,7 +64,7 @@ jobs:
             build --release
 
       - name: Generate Kotlin UniFFI bindings
-      working-directory: rust/prism-ffi
+        working-directory: rust/prism-ffi
         run: |
           cargo run \
             --features=uniffi/cli \
