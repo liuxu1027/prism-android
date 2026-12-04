@@ -1,13 +1,10 @@
 package com.fortography.prism
 
-import android.Manifest
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
-import androidx.core.content.ContextCompat
 import com.fortography.prism.bridge.PrismBridge
 import java.io.File
 
@@ -16,11 +13,11 @@ class PrismApp : Application() {
         private set
 
     /** The folder new downloads go to. */
-    var downloadDir: File
+    lateinit var downloadDir: File
         private set
 
     /** True when [downloadDir] is the public Downloads/Prism folder. */
-    var usingPublicDownloads: Boolean
+    var usingPublicDownloads: Boolean = false
         private set
 
     override fun onCreate() {
@@ -51,37 +48,17 @@ class PrismApp : Application() {
     }
 
     /**
-     * Public Downloads/Prism when the app may write there, otherwise the
-     * app-private external files dir (needs no permission, but is deleted
-     * together with the app on uninstall).
-     *
-     * Android 11+: only with MANAGE_EXTERNAL_STORAGE (all-files access).
-     * Android 10 and below: only with WRITE_EXTERNAL_STORAGE.
+     * Always the public Downloads/Prism folder. Needs MANAGE_EXTERNAL_STORAGE
+     * (Android 11+) or WRITE_EXTERNAL_STORAGE (Android 10 and below);
+     * MainActivity guides the user to grant it.
      */
     @Suppress("DEPRECATION")
     private fun resolveDownloadDir(): Pair<File, Boolean> {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (Environment.isExternalStorageManager()) {
-                val public = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "Prism",
-                ).apply { mkdirs() }
-                return public to true
-            }
-        } else if (ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            val public = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "Prism",
-            ).apply { mkdirs() }
-            return public to true
-        }
-        val base = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(filesDir, "Downloads")
-        val private = File(base, "Prism").apply { mkdirs() }
-        return private to false
+        val public = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            "Prism",
+        ).apply { mkdirs() }
+        return public to true
     }
 
     private fun createNotificationChannels() {
