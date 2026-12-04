@@ -1,0 +1,103 @@
+namespace prism_ffi {
+};
+
+[Error]
+interface PrismFfiError {
+  InvalidInput(string message);
+  EngineFailure(string message);
+  StorageError(string message);
+};
+
+dictionary FfiSegment {
+  u32 index;
+  u64 start_byte;
+  u64 end_byte;
+  u64 current_byte;
+  string status;
+  u64 speed_bps;
+};
+
+dictionary FfiTask {
+  string id;
+  string url;
+  string filename;
+  string save_path;
+  u64 total_bytes;
+  u64 downloaded_bytes;
+  string status;
+  string category;
+  string queue_id;
+  u32 threads;
+  boolean supports_ranges;
+  u64 speed_bps;
+  i64? eta_seconds;
+  string? error_message;
+  sequence<FfiSegment> segments;
+};
+
+dictionary FfiQueue {
+  string id;
+  string name;
+  u32 max_concurrent;
+  u64 speed_limit_kbps;
+  boolean schedule_enabled;
+  string schedule_start;
+  string schedule_stop;
+};
+
+dictionary FfiProbeResult {
+  string final_url;
+  string filename;
+  u64 total_bytes;
+  boolean supports_ranges;
+  string mime_type;
+  string category;
+};
+
+dictionary FfiSnapshot {
+  sequence<FfiTask> tasks;
+  sequence<FfiQueue> queues;
+  u64 global_speed_limit_kbps;
+  u32 default_threads;
+};
+
+callback interface PrismProgressListener {
+  void on_snapshot_updated(FfiSnapshot snapshot);
+  void on_task_completed(string task_id, string filename, string save_path);
+  void on_task_failed(string task_id, string reason);
+};
+
+interface PrismCoreHandle {
+  [Throws=PrismFfiError]
+  constructor(string data_dir, string default_download_dir);
+
+  void set_listener(PrismProgressListener listener);
+
+  void set_default_download_dir(string path);
+
+  FfiSnapshot get_snapshot();
+
+  [Throws=PrismFfiError]
+  FfiProbeResult probe_url(string url);
+
+  [Throws=PrismFfiError]
+  FfiTask add_download(string url, string? filename, string? queue_id, u32 threads, boolean start_immediately);
+
+  [Throws=PrismFfiError]
+  FfiTask add_magnet_or_torrent(string magnet_or_path, string? queue_id);
+
+  [Throws=PrismFfiError]
+  void pause_task(string task_id);
+
+  [Throws=PrismFfiError]
+  void resume_task(string task_id);
+
+  [Throws=PrismFfiError]
+  void delete_task(string task_id, boolean delete_file);
+
+  [Throws=PrismFfiError]
+  void set_global_speed_limit(u64 kbps);
+
+  [Throws=PrismFfiError]
+  void update_queue_config(string queue_id, u32 max_concurrent, u64 speed_limit_kbps, boolean schedule_enabled, string schedule_start, string schedule_stop);
+};
