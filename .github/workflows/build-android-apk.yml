@@ -45,7 +45,7 @@ jobs:
           workspaces: rust/prism-ffi
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        run: cargo install cargo-ndk
 
       - name: Cross-compile libprism_ffi.so for Android
         run: |
