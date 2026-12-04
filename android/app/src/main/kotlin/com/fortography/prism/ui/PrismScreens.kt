@@ -270,20 +270,25 @@ fun PrismRootScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    text = statusLine(latest.status, latest.errorMessage),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (latest.status == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 SegmentedProgressCanvas(
                     segments = latest.segments,
                     totalBytes = latest.totalBytes,
                     accent = MaterialTheme.colorScheme.primary,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    if (latest.status == "downloading" || latest.status == "queued") {
+                    if (latest.status == "downloading" || latest.status == "queued" || latest.status == "connecting" || latest.status == "retrying") {
                         OutlinedButton(
                             onClick = { viewModel.pause(latest.id) },
                             modifier = Modifier.weight(1f),
                         ) {
                             Text("暂停")
                         }
-                    } else if (latest.status == "paused" || latest.status == "error") {
+                    } else if (latest.status == "paused" || latest.status == "failed" || latest.status == "idle") {
                         Button(
                             onClick = { viewModel.resume(latest.id) },
                             modifier = Modifier.weight(1f),
@@ -315,7 +320,15 @@ private fun DownloadsTab(
     onSelect: (FfiTask) -> Unit,
 ) {
     var statusFilter by remember { mutableStateOf("all") }
-    val filtered = tasks.filter { statusFilter == "all" || it.status == statusFilter }
+    // "下载中" covers every not-yet-finished state: the engine reports
+    // idle/queued/connecting/downloading/retrying/processing separately, and
+    // filtering on the literal "downloading" hid stalled tasks entirely.
+    val activeStatuses = setOf("idle", "queued", "connecting", "downloading", "retrying", "processing")
+    val filtered = tasks.filter {
+        statusFilter == "all" ||
+            (statusFilter == "downloading" && it.status in activeStatuses) ||
+            (statusFilter != "downloading" && it.status == statusFilter)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         LazyRow(
@@ -359,12 +372,17 @@ private fun DownloadsTab(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                Text(
+                                    text = statusLine(task.status, task.errorMessage),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (task.status == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            if (task.status == "downloading" || task.status == "queued") {
+                            if (task.status == "downloading" || task.status == "queued" || task.status == "connecting" || task.status == "retrying") {
                                 IconButton(onClick = { onPause(task.id) }) {
                                     Icon(Icons.Rounded.Pause, contentDescription = "暂停")
                                 }
-                            } else if (task.status == "paused" || task.status == "error") {
+                            } else if (task.status == "paused" || task.status == "failed" || task.status == "idle") {
                                 IconButton(onClick = { onResume(task.id) }) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = "继续", tint = MaterialTheme.colorScheme.primary)
                                 }
@@ -565,3 +583,20 @@ private fun formatBytes(bytes: ULong): String {
 }
 
 private fun formatSpeed(bps: ULong): String = "${formatBytes(bps)}/s"
+
+/** Chinese label for the engine status string, plus the failure reason when there is one. */
+private fun statusLine(status: String, errorMessage: String?): String {
+    val label = when (status) {
+        "idle" -> "未开始"
+        "queued" -> "排队中"
+        "connecting" -> "连接中"
+        "downloading" -> "下载中"
+        "retrying" -> "重试中"
+        "paused" -> "已暂停"
+        "processing" -> "处理中"
+        "completed" -> "已完成"
+        "failed" -> "失败"
+        else -> status
+    }
+    return if (status == "failed" && !errorMessage.isNullOrBlank()) "$label：$errorMessage" else label
+}
