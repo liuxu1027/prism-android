@@ -43,3 +43,11 @@ openssl = { version = "0.10", features = ["vendored"] }
 
 [build-dependencies]
 uniffi = { version = "0.28", features = ["build"] }
+
+[patch.crates-io]
+# arboard has no Android backend (its `platform` module is empty on
+# Android targets), and prism-core needs it only for the desktop
+# clipboard monitor, which is disabled on Android (`clipboard: false`).
+# This stub provides the methods prism-core calls; `new()` always
+# reports unavailable, so the monitor disables itself with a warning.
+arboard = { path = "../arboard-stub" }
