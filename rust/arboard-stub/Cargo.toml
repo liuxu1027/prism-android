@@ -1,0 +1,9 @@
+[package]
+name = "arboard"
+version = "3.7.0"
+edition = "2021"
+description = "Android stub for the arboard clipboard crate: prism-core needs it only for the desktop clipboard monitor (disabled on Android), and real arboard has no Android backend, so this provides the methods prism-core calls, with new() always reporting unavailable."
+license = "MIT"
+
+# Standalone workspace, like rust/prism-ffi.
+[workspace]
