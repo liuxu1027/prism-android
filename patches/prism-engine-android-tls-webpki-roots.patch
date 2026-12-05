@@ -1,0 +1,46 @@
+diff --git a/crates/prism-engine/Cargo.toml b/crates/prism-engine/Cargo.toml
+index 289c231..5c55e01 100644
+--- a/crates/prism-engine/Cargo.toml
++++ b/crates/prism-engine/Cargo.toml
+@@ -31,7 +31,7 @@ sha2 = { workspace = true }
+ sha1 = { workspace = true }
+ md-5 = { workspace = true }
+ rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+-rustls-platform-verifier = "0.7"
++webpki-roots = "1"
+ http-auth = "0.1.10"
+ ntlmclient = "0.2"
+ base64 = "0.22"
+diff --git a/crates/prism-engine/src/http/client.rs b/crates/prism-engine/src/http/client.rs
+index 762715d..880e4c3 100644
+--- a/crates/prism-engine/src/http/client.rs
++++ b/crates/prism-engine/src/http/client.rs
+@@ -11,18 +11,21 @@ use crate::request::{HttpPreference, ProxyConfig};
+ /// Maximum redirects followed.
+ pub(crate) const MAX_REDIRECTS: usize = 10;
+ 
+-/// Builds the base rustls configuration: aws-lc-rs provider + the OS trust store
+-/// (rustls-platform-verifier). Cloning it shares the TLS session cache, so workers of the same
++/// Builds the base rustls configuration: aws-lc-rs provider + Mozilla's root
++/// bundle (webpki-roots). The OS trust store (rustls-platform-verifier) is NOT
++/// used: on Android it needs manual JVM initialization that this app never
++/// performs, so the first certificate verification panics and silently kills
++/// the download task. Cloning it shares the TLS session cache, so workers of the same
+ /// download resume TLS sessions instead of doing full handshakes.
+ pub(crate) fn base_tls_config() -> Result<rustls::ClientConfig, String> {
+-    use rustls_platform_verifier::BuilderVerifierExt;
+     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+-    rustls::ClientConfig::builder_with_provider(provider)
++    let mut roots = rustls::RootCertStore::empty();
++    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
++    Ok(rustls::ClientConfig::builder_with_provider(provider)
+         .with_safe_default_protocol_versions()
+         .map_err(|e| e.to_string())?
+-        .with_platform_verifier()
+-        .map_err(|e| e.to_string())
+-        .map(|b| b.with_no_client_auth())
++        .with_root_certificates(roots)
++        .with_no_client_auth())
+ }
+ 
+ /// Everything needed to build a client for a download.
