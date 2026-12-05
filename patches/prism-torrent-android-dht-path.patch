@@ -1,0 +1,33 @@
+diff --git a/crates/prism-torrent/src/lib.rs b/crates/prism-torrent/src/lib.rs
+index 188caf0..c89e870 100644
+--- a/crates/prism-torrent/src/lib.rs
++++ b/crates/prism-torrent/src/lib.rs
+@@ -8,8 +8,9 @@ use anyhow::{Context, Result};
+ use librqbit::api::TorrentIdOrHash;
+ use librqbit::limits::LimitsConfig;
+ use librqbit::{
+-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ByteBufOwned, ManagedTorrent, Session,
+-    SessionOptions, SessionPersistenceConfig, TorrentStatsState, ValidatedTorrentMetaV1Info,
++    AddTorrent, AddTorrentOptions, AddTorrentResponse, ByteBufOwned, DhtSessionConfig,
++    ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState,
++    ValidatedTorrentMetaV1Info,
+ };
+ use std::str::FromStr;
+ 
+@@ -175,6 +176,16 @@ impl TorrentEngine {
+             persistence: Some(SessionPersistenceConfig::Json {
+                 folder: Some(state_dir.to_path_buf()),
+             }),
++            // DHT persistence needs an explicit file on Android: the default
++            // derives it from `directories::ProjectDirs`, which returns None
++            // there ("cannot determine project directory for com.rqbit.dht").
++            dht: Some(DhtSessionConfig {
++                persistence: Some(librqbit::dht::DhtPersistenceConfig {
++                    config_filename: Some(state_dir.join("dht.json")),
++                    ..Default::default()
++                }),
++                ..Default::default()
++            }),
+             client_name_and_version: Some(format!("Prism/{}", env!("CARGO_PKG_VERSION"))),
+             ..Default::default()
+         };
