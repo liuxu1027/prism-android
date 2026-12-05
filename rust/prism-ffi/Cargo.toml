@@ -73,3 +73,12 @@ uniffi = { version = "0.28", features = ["build"] }
 # This stub provides the methods prism-core calls; `new()` always
 # reports unavailable, so the monitor disables itself with a warning.
 arboard = { path = "../arboard-stub" }
+# The real rustls-platform-verifier 0.7 panics on Android on first use
+# ("Expect rustls-platform-verifier to be initialized") because this app
+# never performs its JVM init. reqwest 0.13 uses it for its default rustls
+# TLS stack, so the panic killed librqbit-tracker-comms' HTTPS/WSS
+# tracker announces silently inside a tokio task (magnet stuck at
+# "Fetching metadata" forever). This stub keeps the same public API
+# (Verifier::new / new_with_extra_roots / BuilderVerifierExt) but
+# verifies against the Mozilla bundle (webpki-roots), like mdm.
+rustls-platform-verifier = { path = "../rustls-platform-verifier-stub" }
