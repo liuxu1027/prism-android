@@ -271,7 +271,7 @@ fun PrismRootScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = statusLine(latest.status, latest.errorMessage),
+                    text = statusLine(latest.status, latest.errorMessage, latest.detail),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (latest.status == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -373,7 +373,7 @@ private fun DownloadsTab(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text(
-                                    text = statusLine(task.status, task.errorMessage),
+                                    text = statusLine(task.status, task.errorMessage, task.detail),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (task.status == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -585,7 +585,7 @@ private fun formatBytes(bytes: ULong): String {
 private fun formatSpeed(bps: ULong): String = "${formatBytes(bps)}/s"
 
 /** Chinese label for the engine status string, plus the failure reason when there is one. */
-private fun statusLine(status: String, errorMessage: String?): String {
+private fun statusLine(status: String, errorMessage: String?, detail: String? = null): String {
     val label = when (status) {
         "idle" -> "未开始"
         "queued" -> "排队中"
@@ -598,5 +598,8 @@ private fun statusLine(status: String, errorMessage: String?): String {
         "failed" -> "失败"
         else -> status
     }
-    return if (status == "failed" && !errorMessage.isNullOrBlank()) "$label：$errorMessage" else label
+    if (status == "failed" && !errorMessage.isNullOrBlank()) return "$label：$errorMessage"
+    // Live job detail ("Retrying in 4 s", "Server allows 4 connections"):
+    // a stuck-looking row explains itself instead of just saying 连接中.
+    return if (!detail.isNullOrBlank()) "$label · $detail" else label
 }
