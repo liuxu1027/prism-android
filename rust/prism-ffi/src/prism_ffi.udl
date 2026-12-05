@@ -32,6 +32,7 @@ dictionary FfiTask {
   u64 speed_bps;
   i64? eta_seconds;
   string? error_message;
+  string? detail;
   sequence<FfiSegment> segments;
 };
 
