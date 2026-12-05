@@ -1,0 +1,28 @@
+[package]
+name = "rustls-platform-verifier"
+version = "0.7.1"
+edition = "2021"
+description = "API-compatible replacement for rustls-platform-verifier 0.7: verifies server certificates against the Mozilla root bundle (webpki-roots) instead of the OS platform verifier"
+license = "MIT OR Apache-2.0"
+
+# Why this stub exists (Android):
+# The real rustls-platform-verifier 0.7 on Android REQUIRES explicit
+# initialization (android::init_with_env / init_with_refs + a Gradle Kotlin
+# component). This app never performs that init, so the first certificate
+# verification calls global().expect("Expect rustls-platform-verifier to be
+# initialized") and PANICS. reqwest 0.13 uses this crate for its default
+# rustls TLS stack, so the panic kills every HTTPS/WSS connection made by
+# librqbit-tracker-comms (tracker announces) — silently, inside a tokio
+# task, with no error surfaced. The download engine hit the same panic
+# through prism-engine's own TLS config (fixed earlier by switching it to
+# webpki-roots directly).
+#
+# This replacement keeps the exact public API reqwest 0.13.5 uses
+# (Verifier::new / Verifier::new_with_extra_roots, plus
+# BuilderVerifierExt / ConfigVerifierExt for completeness) and verifies
+# against webpki-roots — the same trust material mdm already uses.
+# No JNI, no JVM init, nothing to call at startup.
+
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+webpki-roots = "1"
