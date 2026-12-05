@@ -77,6 +77,10 @@ pub struct FfiTask {
     pub speed_bps: u64,
     pub eta_seconds: Option<i64>,
     pub error_message: Option<String>,
+    /// Live job detail from the core (`Progress.detail`): e.g. "Retrying in
+    /// 4 s" or "Server allows 4 connections". Shown on the task row next to
+    /// the status text, so a stuck-looking download explains itself.
+    pub detail: Option<String>,
     pub segments: Vec<FfiSegment>,
 }
 
@@ -138,6 +142,74 @@ struct Cache {
     settings: Settings,
 }
 
+/// Forwards `tracing` events into the `log` stream (which `android_logger`
+/// writes to logcat). `tracing_subscriber::fmt` formats each event into one
+/// line; this writer hands each line to the matching `log::` macro so the
+/// level survives. The level comes from `make_writer_for`, which `fmt`
+/// calls per event with that event's metadata.
+///
+/// This is the correct direction for visibility: upstream prism-core logs
+/// through `tracing`, and without a subscriber those events are dropped.
+/// (`tracing-log`'s `LogTracer` does the opposite — `log` into `tracing` —
+/// and was the reason the 2026-12-05 stall left no trace.)
+struct LogcatWriter {
+    level: log::Level,
+}
+
+impl std::io::Write for LogcatWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        // `fmt` writes one complete event per call, ending with `\n`.
+        let text = String::from_utf8_lossy(buf);
+        for line in text.lines() {
+            match self.level {
+                log::Level::Error => log::error!("{line}"),
+                log::Level::Warn => log::warn!("{line}"),
+                log::Level::Info => log::info!("{line}"),
+                log::Level::Debug => log::debug!("{line}"),
+                log::Level::Trace => log::trace!("{line}"),
+            }
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+struct LogcatMakeWriter;
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogcatMakeWriter {
+    type Writer = LogcatWriter;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        LogcatWriter {
+            level: log::Level::Info,
+        }
+    }
+
+    fn make_writer_for(&'a self, meta: &tracing::Metadata<'_>) -> Self::Writer {
+        let level = match *meta.level() {
+            tracing::Level::ERROR => log::Level::Error,
+            tracing::Level::WARN => log::Level::Warn,
+            tracing::Level::INFO => log::Level::Info,
+            tracing::Level::DEBUG => log::Level::Debug,
+            tracing::Level::TRACE => log::Level::Trace,
+        };
+        LogcatWriter { level }
+    }
+}
+
+/// Install the `tracing` subscriber once, so upstream `tracing` events
+/// reach logcat. Idempotent: a second handle creation keeps the first.
+fn init_tracing() {
+    let _ = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_ansi(false)
+        .with_writer(LogcatMakeWriter)
+        .try_init();
+}
+
 /// Thread-safe handle wrapping the real `prism_core::manager::Core` inside a
 /// dedicated Tokio runtime, for Android ForegroundService & Jetpack Compose
 /// ViewModel consumption.
@@ -151,8 +223,9 @@ impl PrismCoreHandle {
         // Engine logs go to logcat: without a logger the Rust side is
         // completely silent on-device, so a stalled download leaves no trace
         // anywhere. `init_once` is idempotent across handle recreations.
-        // `LogTracer` forwards upstream prism-core `tracing` events (e.g.
-        // `start_items` failures) into the same `log` stream.
+        // `init_tracing` installs the subscriber that forwards upstream
+        // prism-core `tracing` events (probe retries, engine errors) into
+        // the same `log` stream.
         #[cfg(target_os = "android")]
         {
             android_logger::init_once(
@@ -160,8 +233,8 @@ impl PrismCoreHandle {
                     .with_max_level(log::LevelFilter::Info)
                     .with_tag("prism-ffi"),
             );
-            let _ = tracing_log::LogTracer::init();
         }
+        init_tracing();
 
         let runtime = Arc::new(
             tokio::runtime::Builder::new_multi_thread()
@@ -716,6 +789,7 @@ fn build_snapshot(shared: &Arc<Shared>) -> FfiSnapshot {
                         }
                         task.speed_bps = p.speed;
                         task.eta_seconds = p.eta_secs.map(|s| s as i64);
+                        task.detail = p.detail.clone();
                     }
                 }
             }
@@ -757,6 +831,7 @@ fn map_task(item: &DownloadItem, progress: Option<&Progress>) -> FfiTask {
         speed_bps: speed,
         eta_seconds: eta,
         error_message: item.error.clone(),
+        detail: progress.and_then(|p| p.detail.clone()),
         segments: Vec::new(),
     }
 }
