@@ -37,6 +37,12 @@ serde_json = "1"
 anyhow = "1"
 thiserror = "2"
 log = "0.4"
+# Forwards upstream prism-core `tracing` events (probe retries, engine
+# errors) into the `log` stream (see `LogcatWriter` in lib.rs). Unconditional
+# and pure Rust, so the host `cargo check` validates the writer code; on
+# Android the `log` records reach logcat via `android_logger`.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
 
 # Android-only: the logger calls in lib.rs are `#[cfg(target_os =
 # "android")]`, so these crates must be gated the same way, or a host
@@ -46,9 +52,12 @@ log = "0.4"
 # engine is completely silent on-device and a stalled download leaves no
 # trace anywhere.
 android_logger = "0.15"
-# Forwards upstream prism-core `tracing` events (e.g. `start_items`
-# failures) into the `log` stream, so they reach logcat too.
-tracing-log = "0.2"
+
+# NOTE: `tracing-log`'s `LogTracer` used to be wired here and is the WRONG
+# direction for visibility — it forwards `log` records INTO `tracing`,
+# where nothing listens on Android, so every upstream `tracing::warn!` /
+# `error!` was silently dropped. That is why the 2026-12-05 stall left no
+# trace at all. The `tracing-subscriber` bridge in lib.rs replaces it.
 
 # `vendored`: librqbit needs OpenSSL (via crypto-hash) and Android
 # cross-compiles have no system OpenSSL, so build it from source.
