@@ -1,5 +1,5 @@
 diff --git a/crates/prism-torrent/src/lib.rs b/crates/prism-torrent/src/lib.rs
-index 188caf0..c89e870 100644
+index 188caf0..dc5823c 100644
 --- a/crates/prism-torrent/src/lib.rs
 +++ b/crates/prism-torrent/src/lib.rs
 @@ -8,8 +8,9 @@ use anyhow::{Context, Result};
@@ -14,14 +14,28 @@ index 188caf0..c89e870 100644
  };
  use std::str::FromStr;
  
-@@ -175,6 +176,16 @@ impl TorrentEngine {
+@@ -175,6 +176,30 @@ impl TorrentEngine {
              persistence: Some(SessionPersistenceConfig::Json {
                  folder: Some(state_dir.to_path_buf()),
              }),
 +            // DHT persistence needs an explicit file on Android: the default
 +            // derives it from `directories::ProjectDirs`, which returns None
 +            // there ("cannot determine project directory for com.rqbit.dht").
++            // Bootstrap uses literal IPs, not hostnames: on the user's network
++            // all four public bootstrap hostnames resolve to unroutable
++            // 198.18.254.x addresses (DNS poisoning), so the DHT never
++            // bootstraps and every magnet stalls at "Fetching metadata".
++            // True IPs verified 2026-12-05 via DNS-over-HTTPS (Google +
++            // Cloudflare agree); any one answering is enough, and after the
++            // first success the persisted dht.json keeps the routing table.
 +            dht: Some(DhtSessionConfig {
++                bootstrap_addrs: Some(vec![
++                    "87.98.162.88:6881".to_string(), // dht.transmissionbt.com
++                    "212.129.33.59:6881".to_string(), // dht.transmissionbt.com
++                    "185.157.221.247:25401".to_string(), // dht.libtorrent.org
++                    "52.72.53.129:6881".to_string(), // router.bittorrent.com
++                    "82.221.103.244:6881".to_string(), // router.utorrent.com
++                ]),
 +                persistence: Some(librqbit::dht::DhtPersistenceConfig {
 +                    config_filename: Some(state_dir.join("dht.json")),
 +                    ..Default::default()
