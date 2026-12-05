@@ -21,7 +21,10 @@ jobs:
           ls -la upstream
 
       - name: Apply Android patches to upstream
-        run: git -C upstream apply "$GITHUB_WORKSPACE/patches/prism-core-android-platform.patch"
+        run: |
+          git -C upstream apply "$GITHUB_WORKSPACE/patches/prism-core-android-platform.patch"
+          git -C upstream apply "$GITHUB_WORKSPACE/patches/prism-engine-android-tls-webpki-roots.patch"
+          git -C upstream apply "$GITHUB_WORKSPACE/patches/prism-torrent-android-dht-path.patch"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
